@@ -1,0 +1,1459 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Christmas Snowfall – แตะภาพตามคำศัพท์ พิชิตหิมะคริสต์มาส</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Fredoka (EN playful) & Kanit (TH clean & friendly) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Kanit:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- MediaPipe Hands (for real webcam hand tracking) -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+  <style>
+    :root {
+      --outline: #2b1b17;
+      --warm-cream: #fff8eb;
+      --xmas-red: #e03c31;
+      --xmas-red-dark: #a6241c;
+      --xmas-green: #2c8a4b;
+      --xmas-green-dark: #1d5c32;
+      --xmas-gold: #f5c041;
+      --snow-blue: #dff4ff;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Kanit', 'Fredoka', sans-serif;
+      background: #14364a;
+    }
+
+    .font-en {
+      font-family: 'Fredoka', 'Kanit', sans-serif;
+    }
+
+    /* Cozy button styling with crisp dark outlines */
+    .game-btn {
+      border: 3px solid var(--outline);
+      box-shadow: 0 5px 0 var(--outline), 0 8px 16px rgba(0, 0, 0, 0.25);
+      transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+    }
+    .game-btn:hover {
+      filter: brightness(1.05);
+      transform: translateY(-1px);
+      box-shadow: 0 6px 0 var(--outline), 0 10px 18px rgba(0, 0, 0, 0.28);
+    }
+    .game-btn:active {
+      transform: translateY(4px);
+      box-shadow: 0 1px 0 var(--outline);
+    }
+
+    .hud-card {
+      border: 3px solid var(--outline);
+      box-shadow: 0 4px 0 var(--outline);
+    }
+
+    /* Falling item styling */
+    .falling-item {
+      position: absolute;
+      cursor: pointer;
+      will-change: transform;
+      filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.28));
+      transition: filter 0.15s ease;
+      touch-action: none;
+    }
+    .falling-item:hover {
+      filter: drop-shadow(0 0 16px rgba(255, 232, 133, 0.95)) drop-shadow(0 8px 10px rgba(0, 0, 0, 0.28));
+    }
+    .falling-item.hit-correct {
+      animation: popSparkle 0.65s ease forwards;
+      pointer-events: none;
+    }
+    .falling-item.hit-wrong {
+      animation: wobbleWrong 0.45s ease;
+    }
+
+    @keyframes popSparkle {
+      0% { transform: scale(1); opacity: 1; }
+      40% { transform: scale(1.28) rotate(6deg); opacity: 1; }
+      100% { transform: scale(0.1) rotate(-18deg); opacity: 0; }
+    }
+
+    @keyframes wobbleWrong {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-14px) rotate(-6deg); }
+      40% { transform: translateX(14px) rotate(6deg); }
+      60% { transform: translateX(-10px) rotate(-4deg); }
+      80% { transform: translateX(10px) rotate(4deg); }
+    }
+
+    @keyframes floatGentle {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-8px); }
+    }
+    .animate-float {
+      animation: floatGentle 3s ease-in-out infinite;
+    }
+
+    @keyframes bannerPop {
+      0% { transform: translate(-50%, -50%) scale(0.5); opacity: 0; }
+      20% { transform: translate(-50%, -50%) scale(1.1); opacity: 1; }
+      80% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+      100% { transform: translate(-50%, -50%) scale(0.9); opacity: 0; }
+    }
+    .feedback-banner {
+      animation: bannerPop 1.05s ease forwards;
+    }
+
+    /* Hand cursor with circular dwell progress */
+    #hand-cursor {
+      position: fixed;
+      width: 68px;
+      height: 68px;
+      pointer-events: none;
+      transform: translate(-50%, -50%);
+      z-index: 60;
+      display: none;
+    }
+
+    /* Scrollbar for summary grid */
+    .nice-scroll::-webkit-scrollbar {
+      width: 8px;
+    }
+    .nice-scroll::-webkit-scrollbar-track {
+      background: rgba(255, 248, 235, 0.5);
+      border-radius: 999px;
+    }
+    .nice-scroll::-webkit-scrollbar-thumb {
+      background: #c94c38;
+      border-radius: 999px;
+      border: 2px solid #fff8eb;
+    }
+
+    /* Subtle video mirror */
+    #webcam-video {
+      transform: scaleX(-1);
+      object-fit: cover;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+  </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden select-none">
+
+  <!-- ===================== SVG SHARED GRADIENTS (2D Flat Vector Palette) ===================== -->
+  <svg width="0" height="0" class="absolute">
+    <defs>
+      <linearGradient id="gRed" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#ff6257" />
+        <stop offset="100%" stop-color="#c92a22" />
+      </linearGradient>
+      <linearGradient id="gGreen" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#43b568" />
+        <stop offset="100%" stop-color="#1e6b37" />
+      </linearGradient>
+      <linearGradient id="gPine" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#36a65b" />
+        <stop offset="100%" stop-color="#18542c" />
+      </linearGradient>
+      <linearGradient id="gGold" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#ffe066" />
+        <stop offset="100%" stop-color="#e59a12" />
+      </linearGradient>
+      <linearGradient id="gWood" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#a86a42" />
+        <stop offset="100%" stop-color="#6b3e23" />
+      </linearGradient>
+      <linearGradient id="gSnow" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#ffffff" />
+        <stop offset="100%" stop-color="#cfe9f7" />
+      </linearGradient>
+      <linearGradient id="gIce" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#eaf9ff" />
+        <stop offset="100%" stop-color="#87d0f5" />
+      </linearGradient>
+      <linearGradient id="gSkin" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#ffdfc2" />
+        <stop offset="100%" stop-color="#f2b88c" />
+      </linearGradient>
+      <linearGradient id="gBrown" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#c47e45" />
+        <stop offset="100%" stop-color="#874c20" />
+      </linearGradient>
+      <linearGradient id="gFlame" x1="0%" y1="100%" x2="0%" y2="0%">
+        <stop offset="0%" stop-color="#ff4500" />
+        <stop offset="55%" stop-color="#ffa600" />
+        <stop offset="100%" stop-color="#fff07a" />
+      </linearGradient>
+      <linearGradient id="gSky" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#1d4d6e" />
+        <stop offset="60%" stop-color="#3c82a8" />
+        <stop offset="100%" stop-color="#9ad4ed" />
+      </linearGradient>
+    </defs>
+  </svg>
+
+  <!-- ===================== BACKGROUND LAYER: COZY CLASSROOM + AR CAMERA ===================== -->
+  <div id="scene-bg" class="fixed inset-0 z-0">
+    <!-- Fallback cozy snowy sky & classroom wall -->
+    <div id="fallback-bg" class="absolute inset-0" style="background: linear-gradient(180deg, #1b4965 0%, #3a7ca5 55%, #81c3d7 100%);"></div>
+
+    <!-- Real Webcam Feed (shown when AR camera is active) -->
+    <video id="webcam-video" autoplay playsinline muted class="absolute inset-0 w-full h-full hidden"></video>
+
+    <!-- Cozy translucent tint so vector objects pop clearly over the camera -->
+    <div id="ar-tint" class="absolute inset-0 pointer-events-none" style="background: radial-gradient(circle at 50% 45%, rgba(255,248,235,0.08) 0%, rgba(20,54,74,0.38) 100%);"></div>
+
+    <!-- Decorative Cozy Christmas Classroom Frame (bottom & side elements, doesn't block play zone) -->
+    <svg viewBox="0 0 1200 700" preserveAspectRatio="xMidYMax slice" class="absolute inset-0 w-full h-full pointer-events-none opacity-95">
+      <!-- Wooden classroom floor ledge -->
+      <rect x="0" y="645" width="1200" height="55" fill="url(#gWood)" stroke="#2b1b17" stroke-width="4" />
+      <line x1="0" y1="665" x2="1200" y2="665" stroke="#522f1a" stroke-width="2" opacity="0.5" />
+
+      <!-- Cozy Left Garland -->
+      <path d="M-10,12 Q120,75 260,10 Q380,68 510,8" fill="none" stroke="#18542c" stroke-width="26" stroke-linecap="round" />
+      <path d="M-10,12 Q120,75 260,10 Q380,68 510,8" fill="none" stroke="#36a65b" stroke-width="14" stroke-linecap="round" />
+      <circle cx="85" cy="40" r="11" fill="url(#gRed)" stroke="#2b1b17" stroke-width="2.5" />
+      <circle cx="170" cy="36" r="10" fill="url(#gGold)" stroke="#2b1b17" stroke-width="2.5" />
+      <circle cx="330" cy="38" r="11" fill="url(#gRed)" stroke="#2b1b17" stroke-width="2.5" />
+      <circle cx="420" cy="32" r="9" fill="url(#gGold)" stroke="#2b1b17" stroke-width="2.5" />
+
+      <!-- Cozy Right Garland -->
+      <path d="M690,8 Q820,68 940,10 Q1080,75 1210,12" fill="none" stroke="#18542c" stroke-width="26" stroke-linecap="round" />
+      <path d="M690,8 Q820,68 940,10 Q1080,75 1210,12" fill="none" stroke="#36a65b" stroke-width="14" stroke-linecap="round" />
+      <circle cx="775" cy="34" r="10" fill="url(#gGold)" stroke="#2b1b17" stroke-width="2.5" />
+      <circle cx="870" cy="38" r="11" fill="url(#gRed)" stroke="#2b1b17" stroke-width="2.5" />
+      <circle cx="1025" cy="36" r="10" fill="url(#gGold)" stroke="#2b1b17" stroke-width="2.5" />
+      <circle cx="1115" cy="40" r="11" fill="url(#gRed)" stroke="#2b1b17" stroke-width="2.5" />
+
+      <!-- Distant snowy hills -->
+      <path d="M-20,645 Q180,560 400,625 T860,620 T1220,575 L1220,650 L-20,650 Z" fill="url(#gSnow)" stroke="#2b1b17" stroke-width="3" opacity="0.92" />
+
+      <!-- Classroom Corner Christmas Tree (Left) -->
+      <g transform="translate(20, 420) scale(0.95)">
+        <rect x="64" y="195" width="32" height="45" rx="4" fill="url(#gWood)" stroke="#2b1b17" stroke-width="3.5" />
+        <polygon points="80,20 20,105 140,105" fill="url(#gPine)" stroke="#2b1b17" stroke-width="3.5" stroke-linejoin="round" />
+        <polygon points="80,68 10,158 150,158" fill="url(#gPine)" stroke="#2b1b17" stroke-width="3.5" stroke-linejoin="round" />
+        <polygon points="80,115 0,205 160,205" fill="url(#gPine)" stroke="#2b1b17" stroke-width="3.5" stroke-linejoin="round" />
+        <circle cx="58" cy="128" r="9" fill="url(#gRed)" stroke="#2b1b17" stroke-width="2.5" />
+        <circle cx="105" cy="142" r="9" fill="url(#gGold)" stroke="#2b1b17" stroke-width="2.5" />
+        <circle cx="48" cy="182" r="10" fill="url(#gGold)" stroke="#2b1b17" stroke-width="2.5" />
+        <circle cx="110" cy="186" r="10" fill="url(#gRed)" stroke="#2b1b17" stroke-width="2.5" />
+        <polygon points="80,2 86,18 102,18 89,27 94,43 80,33 66,43 71,27 58,18 74,18" fill="url(#gGold)" stroke="#2b1b17" stroke-width="2.5" />
+      </g>
+
+      <!-- Present boxes on the right corner -->
+      <g transform="translate(1035, 560)">
+        <rect x="0" y="25" width="76" height="62" rx="6" fill="url(#gRed)" stroke="#2b1b17" stroke-width="3.5" />
+        <rect x="31" y="25" width="14" height="62" fill="url(#gGold)" stroke="#2b1b17" stroke-width="2.5" />
+        <rect x="-5" y="14" width="86" height="18" rx="4" fill="#ff6257" stroke="#2b1b17" stroke-width="3.5" />
+        <path d="M38,14 C20,-8 8,8 38,14 C68,8 56,-8 38,14 Z" fill="url(#gGold)" stroke="#2b1b17" stroke-width="2.5" />
+
+        <rect x="64" y="45" width="54" height="42" rx="5" fill="url(#gGreen)" stroke="#2b1b17" stroke-width="3.5" />
+        <rect x="85" y="45" width="12" height="42" fill="url(#gRed)" stroke="#2b1b17" stroke-width="2.5" />
+        <rect x="60" y="36" width="62" height="13" rx="3" fill="#43b568" stroke="#2b1b17" stroke-width="3.5" />
+      </g>
+    </svg>
+
+    <!-- Snowfall Canvas -->
+    <canvas id="snow-canvas" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+    <!-- Sparkle Particle Canvas (for hits) -->
+    <canvas id="fx-canvas" class="absolute inset-0 w-full h-full pointer-events-none z-40"></canvas>
+  </div>
+
+  <!-- ===================== HAND TRACKING CURSOR ===================== -->
+  <div id="hand-cursor">
+    <svg viewBox="0 0 80 80" class="w-full h-full">
+      <circle cx="40" cy="40" r="30" fill="rgba(255,255,255,0.22)" stroke="#ffffff" stroke-width="4" />
+      <circle id="dwell-ring" cx="40" cy="40" r="30" fill="none" stroke="#ffe066" stroke-width="7"
+              stroke-linecap="round" stroke-dasharray="188.5" stroke-dashoffset="188.5"
+              transform="rotate(-90 40 40)" />
+      <circle cx="40" cy="40" r="9" fill="#ff6257" stroke="#2b1b17" stroke-width="3" />
+    </svg>
+  </div>
+
+  <!-- ===================== SCREEN 1: TITLE SCREEN ===================== -->
+  <section id="screen-start" class="fixed inset-0 z-30 flex flex-col items-center justify-center p-4">
+    <div class="w-full max-w-2xl bg-[#fff8eb]/95 rounded-[2rem] border-4 border-[#2b1b17] shadow-[0_12px_0_#2b1b17] p-6 sm:p-8 text-center relative">
+      <!-- Top decorative bow -->
+      <div class="absolute -top-7 left-1/2 -translate-x-1/2 w-20 h-14">
+        <svg viewBox="0 0 100 70" class="w-full h-full">
+          <path d="M50,35 C18,2 2,26 12,48 C22,64 40,52 50,35 Z" fill="url(#gRed)" stroke="#2b1b17" stroke-width="4" />
+          <path d="M50,35 C82,2 98,26 88,48 C78,64 60,52 50,35 Z" fill="url(#gRed)" stroke="#2b1b17" stroke-width="4" />
+          <circle cx="50" cy="36" r="12" fill="url(#gGold)" stroke="#2b1b17" stroke-width="4" />
+        </svg>
+      </div>
+
+      <!-- Mini Hero Illustration -->
+      <div class="flex justify-center items-end gap-2 sm:gap-5 mt-2 mb-3">
+        <div class="w-20 h-20 sm:w-24 sm:h-24 animate-float" style="animation-delay:0s" id="hero-tree"></div>
+        <div class="w-24 h-24 sm:w-28 sm:h-28 animate-float" style="animation-delay:0.4s" id="hero-santa"></div>
+        <div class="w-20 h-20 sm:w-24 sm:h-24 animate-float" style="animation-delay:0.8s" id="hero-snowman"></div>
+      </div>
+
+      <h1 class="font-en text-3xl sm:text-5xl font-bold text-[#c92a22] tracking-wide drop-shadow-[0_2px_0_#2b1b17]">
+        Christmas Snowfall
+      </h1>
+      <p class="text-lg sm:text-xl font-semibold text-[#1e6b37] mt-1">
+        แตะภาพตามคำศัพท์ พิชิตหิมะคริสต์มาส (AR Game)
+      </p>
+      <p class="text-sm text-[#5c4033] mt-2 max-w-md mx-auto">
+        ฝึกคำศัพท์ภาษาอังกฤษคริสต์มาส 20 คำ ใช้กล้องเว็บแคมและนิ้วชี้แตะภาพที่ลอยตกลงมา หรือใช้เมาส์/สัมผัสหน้าจอได้ทันที
+      </p>
+
+      <div class="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
+        <button id="btn-start-ar" class="game-btn bg-[#2c8a4b] text-white font-bold text-lg px-6 py-3.5 rounded-2xl flex items-center justify-center gap-2">
+          <svg viewBox="0 0 24 24" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5">
+            <path d="M23 7l-7 5 7 5V7z" fill="#ffe066" stroke="#2b1b17" />
+            <rect x="1" y="5" width="15" height="14" rx="2" fill="#ffffff" stroke="#2b1b17" />
+          </svg>
+          เปิดกล้องและเริ่มเกม (AR)
+        </button>
+        <button id="btn-start-mouse" class="game-btn bg-[#f5c041] text-[#2b1b17] font-bold text-lg px-6 py-3.5 rounded-2xl">
+          เริ่มเกม (เมาส์ / สัมผัส)
+        </button>
+      </div>
+
+      <div class="mt-3 flex justify-center gap-4">
+        <button id="btn-howto" class="text-sm font-semibold text-[#1d4d6e] underline hover:text-[#c92a22]">
+          วิธีเล่น & คำแนะนำกล้อง
+        </button>
+      </div>
+
+      <p class="text-[11px] text-[#7a5b4a] mt-3">
+        * การเปิดกล้องและตรวจจับมือจริงต้องใช้งานผ่าน <strong>HTTPS</strong> หรือ <strong>localhost</strong> และอนุญาตสิทธิ์กล้องในเบราว์เซอร์
+      </p>
+    </div>
+  </section>
+
+  <!-- ===================== HOW TO PLAY MODAL ===================== -->
+  <div id="modal-howto" class="fixed inset-0 z-50 bg-black/55 hidden items-center justify-center p-4">
+    <div class="w-full max-w-lg bg-[#fff8eb] rounded-3xl border-4 border-[#2b1b17] shadow-[0_10px_0_#2b1b17] p-6 relative">
+      <h2 class="text-2xl font-bold text-[#c92a22] text-center mb-3">วิธีเล่น Christmas Snowfall</h2>
+      <ul class="space-y-2.5 text-[#3b251c] text-sm sm:text-base leading-relaxed">
+        <li><strong>1. อ่านและฟังคำศัพท์:</strong> ดูคำถามภาษาอังกฤษด้านบน เช่น <em>"Find the Christmas Tree!"</em> หรือกดปุ่มลำโพงเพื่อฟังเสียงอ่าน</li>
+        <li><strong>2. เลือกภาพที่กำลังลอยลงมา:</strong> ยื่นนิ้วชี้ไปที่ภาพคำตอบ ค้างไว้ประมาณ 0.5 วินาที (จนวงแหวนสีทองเต็ม) หรือใช้ท่าจีบนิ้ว (Pinch) เพื่อยืนยัน</li>
+        <li><strong>3. โหมดเมาส์ / สัมผัส:</strong> หากไม่มีกล้องหรือเปิดกล้องไม่ได้ สามารถคลิกหรือใช้นิ้วแตะหน้าจอได้ทันที</li>
+        <li><strong>4. คะแนนและรางวัล:</strong> ตอบถูก +10 คะแนน ตอบถูกต่อเนื่องได้โบนัส! ตอบผิดไม่หักคะแนน เล่นครบ 20 คำเพื่อดูสรุปผล</li>
+      </ul>
+      <div class="mt-4 p-3 rounded-xl bg-[#dff4ff] border-2 border-[#2b1b17] text-xs text-[#1d4d6e]">
+        <strong>หมายเหตุสำหรับกล้อง AR:</strong> ระบบใช้ <code>getUserMedia</code> และ <strong>MediaPipe Hands</strong> ตรวจจับปลายนิ้วชี้จริง กรุณาเปิดผ่าน HTTPS หรือ localhost และอยู่ในบริเวณที่มีแสงสว่างเพียงพอ
+      </div>
+      <div class="mt-5 text-center">
+        <button id="btn-close-howto" class="game-btn bg-[#e03c31] text-white font-bold px-6 py-2.5 rounded-xl">เข้าใจแล้ว!</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== SCREEN 2: GAMEPLAY HUD & PLAYFIELD ===================== -->
+  <section id="screen-game" class="fixed inset-0 z-20 hidden">
+    <!-- Top HUD Bar -->
+    <div class="w-full px-3 pt-3 sm:px-5 sm:pt-4 flex flex-wrap items-start justify-between gap-2 relative z-30">
+      <!-- Score & Progress -->
+      <div class="flex items-center gap-2">
+        <div class="hud-card bg-[#fff8eb] px-3 py-1.5 rounded-2xl flex items-center gap-2">
+          <span class="text-xs font-bold text-[#7a5b4a]">SCORE</span>
+          <span id="hud-score" class="font-en text-xl sm:text-2xl font-bold text-[#c92a22]">0</span>
+        </div>
+        <div class="hud-card bg-[#fff8eb] px-3 py-1.5 rounded-2xl flex items-center gap-2">
+          <span class="text-xs font-bold text-[#7a5b4a]">TIME</span>
+          <span id="hud-timer" class="font-en text-xl sm:text-2xl font-bold text-[#1d4d6e]">01:00</span>
+        </div>
+        <div class="hud-card bg-[#fff8eb] px-3 py-1.5 rounded-2xl flex items-center gap-2">
+          <span class="text-xs font-bold text-[#7a5b4a]">PROGRESS</span>
+          <span id="hud-progress" class="font-en text-lg sm:text-xl font-bold text-[#1e6b37]">0/20</span>
+        </div>
+        <div id="streak-badge" class="hud-card bg-[#ffe066] px-2.5 py-1.5 rounded-2xl hidden">
+          <span class="font-en text-sm font-bold text-[#2b1b17]">🔥 x<span id="hud-streak">0</span></span>
+        </div>
+      </div>
+
+      <!-- Control Buttons -->
+      <div class="flex items-center gap-2">
+        <button id="btn-toggle-cam" class="game-btn bg-[#fff8eb] text-[#2b1b17] text-xs sm:text-sm font-bold px-3 py-2 rounded-xl" title="เปิด/ปิดกล้อง">
+          กล้อง: ปิด
+        </button>
+        <button id="btn-toggle-sound" class="game-btn bg-[#fff8eb] text-[#2b1b17] text-xs sm:text-sm font-bold px-3 py-2 rounded-xl" title="เปิด/ปิดเสียง">
+          เสียง: เปิด
+        </button>
+        <button id="btn-exit" class="game-btn bg-[#e03c31] text-white text-xs sm:text-sm font-bold px-3 py-2 rounded-xl">
+          ออก
+        </button>
+      </div>
+    </div>
+
+    <!-- Question Prompt Banner -->
+    <div class="w-full flex justify-center px-3 mt-2 sm:mt-1 relative z-30 pointer-events-none">
+      <div class="hud-card pointer-events-auto bg-[#fff8eb]/95 px-5 py-2.5 sm:px-8 sm:py-3 rounded-3xl flex items-center gap-3 shadow-lg">
+        <div class="text-center">
+          <div class="text-[11px] font-bold tracking-wider uppercase text-[#1e6b37]">
+            Tap the correct picture
+          </div>
+          <h2 id="question-text" class="font-en text-2xl sm:text-4xl font-bold text-[#c92a22] leading-tight">
+            Find the Christmas Tree!
+          </h2>
+        </div>
+        <button id="btn-speak" class="game-btn bg-[#f5c041] w-11 h-11 rounded-full flex items-center justify-center shrink-0" title="ฟังเสียงคำศัพท์">
+          <svg viewBox="0 0 24 24" class="w-6 h-6" fill="#2b1b17">
+            <path d="M11 5L6 9H2v6h4l5 4V5z" />
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14" fill="none" stroke="#2b1b17" stroke-width="2.5" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- AR Status Toast -->
+    <div id="ar-status" class="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 hud-card bg-[#fff8eb]/95 px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold text-[#1d4d6e] whitespace-nowrap">
+      โหมดเมาส์ / สัมผัส พร้อมเล่น
+    </div>
+
+    <!-- Falling Objects Playfield -->
+    <div id="playfield" class="fixed inset-0 z-10 overflow-hidden"></div>
+
+    <!-- Center Feedback Banner ("Excellent!" / "Try Again!") -->
+    <div id="feedback-layer" class="fixed inset-0 z-40 pointer-events-none"></div>
+  </section>
+
+  <!-- ===================== SCREEN 3: SUMMARY SCREEN ===================== -->
+  <section id="screen-summary" class="fixed inset-0 z-40 hidden items-center justify-center p-3 sm:p-6 bg-[#14364a]/65 backdrop-blur-sm">
+    <div class="w-full max-w-4xl max-h-[92vh] flex flex-col bg-[#fff8eb] rounded-[2rem] border-4 border-[#2b1b17] shadow-[0_12px_0_#2b1b17] overflow-hidden">
+      <!-- Header -->
+      <div class="bg-[#c92a22] text-white p-5 sm:p-6 text-center border-b-4 border-[#2b1b17]">
+        <h2 class="font-en text-2xl sm:text-4xl font-bold drop-shadow-[0_2px_0_#2b1b17]">
+          Merry Christmas! Excellent Job!
+        </h2>
+        <div class="mt-3 flex flex-wrap justify-center gap-3 sm:gap-6">
+          <div class="bg-[#fff8eb] text-[#2b1b17] px-4 py-2 rounded-2xl border-2 border-[#2b1b17] font-bold">
+            คะแนนรวม: <span id="sum-score" class="font-en text-xl text-[#c92a22]">0</span>
+          </div>
+          <div class="bg-[#fff8eb] text-[#2b1b17] px-4 py-2 rounded-2xl border-2 border-[#2b1b17] font-bold">
+            ตอบถูกครบ: <span id="sum-correct" class="font-en text-xl text-[#1e6b37]">20/20</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 20 Vocabulary Review Grid -->
+      <div class="p-4 sm:p-6 overflow-y-auto nice-scroll flex-1">
+        <h3 class="text-center font-bold text-[#1d4d6e] mb-3 text-base sm:text-lg">
+          ทบทวนคำศัพท์คริสต์มาสทั้ง 20 คำ (กดที่การ์ดเพื่อฟังเสียง)
+        </h3>
+        <div id="vocab-review-grid" class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3"></div>
+      </div>
+
+      <!-- Footer -->
+      <div class="p-4 bg-[#f5e7cb] border-t-4 border-[#2b1b17] flex justify-center gap-3">
+        <button id="btn-play-again" class="game-btn bg-[#2c8a4b] text-white font-en font-bold text-xl px-8 py-3 rounded-2xl">
+          Play Again
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== GAME LOGIC & 20 CUSTOM FLAT VECTOR SVGs ===================== -->
+  <script>
+    /**
+     * 20 Christmas Vocabulary Items with detailed 2D Flat Vector SVG illustrations.
+     * Style: crisp dark outlines (#2b1b17), soft gradient shading, bright preschool colors.
+     */
+    const VOCAB_DATA = [
+      {
+        id: 'tree',
+        en: 'Christmas Tree',
+        th: 'ต้นคริสต์มาส',
+        svg: `<svg viewBox="0 0 120 120" class="w-full h-full">
+          <rect x="49" y="88" width="22" height="22" rx="3" fill="url(#gWood)" stroke="#2b1b17" stroke-width="3.5"/>
+          <polygon points="60,18 28,54 92,54" fill="url(#gPine)" stroke="#2b1b17" stroke-width="3.5" stroke-linejoin="round"/>
+          <polygon points="60,38 22,74 98,74" fill="url(#gPine)" stroke="#2b1b17" stroke-width="3.5" stroke-linejoin="round"/>
+          <polygon points="60,56 16,94 104,94" fill="url(#gPine)" stroke="#2b1b17" stroke-width="3.5" stroke-linejoin="round"/>
+          <path d="M36,64 Q60,72 84,64" fill="none" stroke="url(#gGold)" stroke-width="4" stroke-linecap="round"/>
+          <path d="M28,84 Q60,92 92,84" fill="none" stroke="url(#gGold)" stroke-width="4" stroke-linecap="round"/>
+          <circle cx="48" cy="46" r="5" fill="url(#gRed)" stroke="#2b1b17" stroke-width="2"/>
+          <circle cx="72" cy="58" r="5" fill="url(#gGold)" stroke="#2b1b17" stroke-width="2"/>
+          <circle cx="42" cy="78" r="6" fill="url(#gRed)" stroke="#2b1b17" stroke-width="2"/>
+          <circle cx="76" cy="82" r="6" fill="#4cc9f0" stroke="#2b1b17" stroke-width="2"/>
+          <circle cx="60" cy="68" r="5" fill="url(#gRed)" stroke="#2b1b17" stroke-width="2"/>
+          <polygon points="60,4 64,15 76,15 66,22 70,33 60,26 50,33 54,22 44,15 56,15" fill="url(#gGold)" stroke="#2b1b17" stroke-width="2.5"/>
+        </svg>`
+      },
+      {
+        id: 'santa',
+        en: 'Santa Claus',
+        th: 'ซานตาคลอส',
+        svg: `<svg viewBox="0 0 120 120" class="w-full h-full">
+          <path d="M26,48 C26,18 94,14 96,46 Z" fill="url(#gRed)" stroke="#2b1b17" stroke-width="3.5"/>
+          <circle cx="96" cy="48" r="9" fill="url(#gSnow)" stroke="#2b1b17" stroke-width="3"/>
+          <rect x="22" y="42" width="76" height="15" rx="7" fill="url(#gSnow)" stroke="#2b1b17" stroke-width="3.5"/>
+          <circle cx="60" cy="66" r="26" fill="url(#gSkin)" stroke="#2b1b17" stroke-width="3.5"/>
+          <path d="M30,68 C28,96 42,108 60,108 C78,108 92,96 90,68 C82,78 70,80 60,76 C50,80 38,78 30,68 Z" fill="url(#gSnow)" stroke="#2b1b17" stroke-width="3.5"/>
+          <circle cx="50" cy="63" r="3.5" fill="#2b1b17"/>
+          <circle cx="70" cy="63" r="3.5" fill="#2b1b17"/>
+          <circle cx="42" cy="70" r="4.5" fill="#ff9999" opacity="0.7"/>
+          <circle cx="78" cy="70" r="4.5" fill="#ff9999" opacity="0.7"/>
+          <circle cx="60" cy="71" r="6" fill="#e05a4f" stroke="#2b1b17" stroke-width="2.5"/>
+          <path d="M40,79 Q60,72 60,78 Q60,72 80,79 Q70,89 60,82 Q50,89 40,79 Z" fill="#ffffff" stroke="#2b1b17" stroke-width="2.5"/>
+        </svg>`
+      },
+      {
+        id: 'reindeer',
+        en: 'Reindeer',
+        th: 'กวางเรนเดียร์',
+        svg: `<svg viewBox="0 0 120 120" class="w-full h-full">
+          <path d="M42,38 L30,14 M35,24 L22,20 M38,30 L48,18" stroke="#5c361d" stroke-width="6" stroke-linecap="round"/>
+          <path d="M78,38 L90,14 M85,24 L98,20 M82,30 L72,18" stroke="#5c361d" stroke-width="6" stroke-linecap="round"/>
+          <ellipse cx="29" cy="49" rx="12" ry="7" transform="rotate(-25 29 49)" fill="url(#gBrown)" stroke="#2b1b17" stroke-width="3"/>
+          <ellipse cx="91" cy="49" rx="12" ry="7" transform="rotate(25 91 49)" fill="url(#gBrown)" stroke="#2b1b17" stroke-width="3"/>
+          <rect x="40" y="84" width="40" height="22" rx="10" fill="url(#gRed)" stroke="#2b1b17" stroke-width="3"/>
+          <circle cx="60" cy="96" r="5" fill="url(#gGold)" stroke="#2b1b17" stroke-width="2"/>
+          <ellipse cx="60" cy="64" rx="28" ry="30" fill="url(#gBrown)" stroke="#2b1b17" stroke-width="3.5"/>
+          <ellipse cx="60" cy="76" rx="18" ry="13" fill="#e8c39e" stroke="#2b1b17" stroke-width="2.5"/>
+          <circle cx="49" cy="59" r="4" fill="#2b1b17"/>
+          <circle cx="71" cy="59" r="4" fill="#2b1b17"/>
+          <circle cx="50" cy="57.5" r="1.4" fill="#ffffff"/>
+          <circle cx="72" cy="57.5" r="1.4" fill="#ffffff"/>
+          <circle cx="60" cy="74" r="9" fill="url(#gRed)" stroke="#2b1b17" stroke-width="3"/>
+          <circle cx="57" cy="71" r="2.5" fill="#ffb3ad"/>
+        </svg>`
+      },
+      {
+        id: 'snowman',
+        en: 'Snowman',
+        th: 'ตุ๊กตาหิมะ',
+        svg: `<svg viewBox="0 0 120 120" class="w-full h-full">
+          <path d="M36,72 L14,58 M18,61 L16,52 M18,61 L10,64" stroke="#6b3e23" stroke-width="4.5" stroke-linecap="round"/>
+          <path d="M84,72 L106,58 M102,61 L104,52 M102,61 L110,64" stroke="#6b3e23" stroke-width="4.5" stroke-linecap="round"/>
+          <circle cx="60" cy="84" r="25" fill="url(#gSnow)" stroke="#2b1b17" stroke-width="3.5"/>
+          <circle cx="60" cy="48" r="18" fill="url(#gSnow)" stroke="#2b1b17" stroke-width="3.5"/>
+          <rect x="40" y="29" width="40" height="7" rx="3" fill="#2d3436" stroke="#2b1b17" stroke-width="2.5"/>
+          <rect x="46" y="10" width="28" height="20" rx="3" fill="#2d3436" stroke="#2b1b17" stroke-width="2.5"/>
+          <rect x="46" y="23" width="28" height="5" fill="url(#gRed)"/>
+          <path d="M40,61 Q60,70 80,61 L78,70 Q60,78 42,70 Z" fill="url(#gRed)" stroke="#2b1b17" stroke-width="2.5"/>
+          <rect x="66" y="65" width="9" height="20" rx="3" fill="url(#gRed)" stroke="#2b1b17" stroke-width="2.5"/>
+          <polygon points="60,48 80,53 60,55" fill="#ff7f2a" stroke="#2b1b17" stroke-width="2"/>
+          <circle cx="53" cy="44" r="2.8" fill="#2b1b17"/>
+          <circle cx="66" cy="44" r="2.8" fill="#2b1b17"/>
+          <circle cx="60" cy="82" r="3.2" fill="#2b1b17"/>
+          <circle cx="60" cy="94" r="3.2" fill="#2b1b17"/>
+        </svg>`
+      },
+      {
+        id: 'snowflake',
+        en: 'Snowflake',
+        th: 'เกล็ดหิมะ',
+        svg: `<svg viewBox="0 0 120 120" class="w-full h-full">
+          <g stroke="#2b1b17" stroke-width="11" stroke-linecap="round">
+            <line x1="60" y1="12" x2="60" y2="108"/>
+            <line x1="18" y1="36" x2="102" y2="84"/>
+            <line x1="18" y1="84" x2="102" y2="36"/>
+          </g>
+          <g stroke="url(#gIce)" stroke-width="6.5" stroke-linecap="round">
+            <line x1="60" y1="12" x2="60" y2="108"/>
+            <line x1="18" y1="36" x2="102" y2="84"/>
+            <line x1="18" y1="84" x2="102" y2="36"/>
+          </g>
+          <g fill="none" stroke="#2b1b17" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="46,24 60,34 74,24"/>
+            <polyline points="46,96 60,86 74,96"/>
+            <polyline points="23,50 38,48 34,32"/>
+            <polyline points="86,88 82,72 97,70"/>
+            <polyline points="34,88 38,72 23,70"/>
+            <polyline points="97,50 82,48 86,32"/>
+          </g>
+          <g fill="none" stroke="#dff6ff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="46,24 60,34 74,24"/>
+            <polyline points="46,96 60,86 74,96"/>
+            <polyline points="23,50 38,48 34,32"/>
+            <polyline points="86,88 82,72 97,70"/>
+            <polyline points="34,88 38,72 23,70"/>
+            <polyline points="97,50 82,48 86,32"/>
+          </g>
+          <polygon points="60,46 72,53 72,67 60,74 48,67 48,53" fill="#ffffff" stroke="#2b1b17" stroke-width="3"/>
+        </svg>`
+      },
+      {
+        id: 'present',
+        en: 'Present',
+        th: 'ของขวัญ',
+        svg: `<svg viewBox="0 0 120 120" class="w-full h-full">
+          <path d="M60,34 C36,8 18,24 40,34 Z" fill="url(#gGold)" stroke="#2b1b17" stroke-width="3.5"/>
+          <path d="M60,34 C84,8 102,24 80,34 Z" fill="url(#gGold)" stroke="#2b1b17" stroke-width="3.5"/>
+          <rect x="22" y="46" width="76" height="58" rx="7" fill="url(#gRed)" stroke="#2b1b17" stroke-width="3.5"/>
+          <rect x="52" y="46" width="16" height="58" fill="url(#gGold)" stroke="#2b1b17" stroke-width="3"/>
+          <rect x="22" y="68" width="76" height="14" fill="url(#gGold)" stroke="#2b1b17" stroke-width="3"/>
+          <rect x="16" y="34" width="88" height="18" rx="5" fill="#ff6257" stroke="#2b1b17" stroke-width="3.5"/>
+          <rect x="51" y="34" width="18" height="18" fill="url(#gGold)" stroke="#2b1b17" stroke-width="3"/>
+          <circle cx="60" cy="34" r="7" fill="#ffe066" stroke="#2b1b17" stroke-width="3"/>
+        </svg>`
+      },
+      {
+        id: 'stocking',
+        en: 'Stocking',
+        th: 'ถุงเท้าคริสต์มาส',
+        svg: `<svg viewBox="0 0 120 120" class="w-full h-full">
+          <path d="M44,28 L78,28 L78,72 C78,86 72,94 56,100 L42,105 C26,110 18,98 22,86 C26,75 40,70 44,64 Z" fill="url(#gRed)" stroke="#2b1b17" stroke-width="3.5" stroke-linejoin="round"/>
+          <path d="M22,88 C28,82 38,85 41,94 L42,105 C26,110 18,98 22,88 Z" fill="url(#gGreen)" stroke="#2b1b17" stroke-width="2.5"/>
+          <path d="M62,72 C62,82 68,88 76,88 L78,72 Z" fill="url(#gGreen)" stroke="#2b1b17" stroke-width="2.5"/>
+          <rect x="38" y="14" width="46" height="20" rx="8" fill="url(#gSnow)" stroke="#2b1b17" stroke-width="3.5"/>
+          <circle cx="61" cy="52" r="5" fill="url(#gGold)" stroke="#2b1b17" stroke-width="2"/>
+          <circle cx="48" cy="48" r="2.5" fill="#fff"/>
+          <circle cx="71" cy="58" r="2.5" fill="#fff"/>
+        </svg>`
+      },
+      {
+        id: 'candycane',
+        en: 'Candy Cane',
+        th: 'ลูกกวาดไม้เท้า',
+        svg: `<svg viewBox="0 0 120 120" class="w-full h-full">
+          <path d="M42,46 C42,20 82,20 82,46 L82,98 C82,105 66,105 66,98 L66,46 C66,36 58,36 58,46 C58,53 42,53 42,46 Z" fill="#ffffff" stroke="#2b1b17" stroke-width="4" stroke-linejoin="round"/>
+          <g clip-path="none" stroke="url(#gRed)" stroke-width="8" stroke-linecap="round">
+            <line x1="68" y1="60" x2="80" y2="54"/>
+            <line x1="68" y1="76" x2="80" y2="70"/>
+            <line x1="68" y1="92" x2="80" y2="86"/>
+            <line x1="64" y1="36" x2="77" y2="28"/>
+            <line x1="45" y1="32" x2="57" y2="26"/>
+          </g>
+          <path d="M42,46 C42,20 82,20 82,46 L82,98 C82,105 66,105 66,98 L66,46 C66,36 58,36 58,46 C58,53 42,53 42,46 Z" fill="none" stroke="#2b1b17" stroke-width="3.5"/>
+          <path d="M62,58 C46,48 40,62 56,64" fill="url(#gGreen)" stroke="#2b1b17" stroke-width="2.5"/>
+          <path d="M66,58 C82,48 88,62 72,64" fill="url(#gGreen)" stroke="#2b1b17" stroke-width="2.5"/>
+          <circle cx="64" cy="59" r="5" fill="url(#gGold)" stroke="#2b1b17" stroke-width="2.5"/>
+        </svg>`
+      },
+      {
+        id: 'wreath',
+        en: 'Wreath',
+        th: 'พวงมาลัยคริสต์มาส',
+        svg: `<svg viewBox="0 0 120 120" class="w-full h-full">
+          <circle cx="60" cy="60" r="34" fill="none" stroke="#2b1b17" stroke-width="28"/>
+          <circle cx="60" cy="60" r="34" fill="none" stroke="url(#gPine)" stroke-width="22"/>
+          <circle cx="60" cy="60" r="34" fill="none" stroke="#43b568" stroke-width="10" stroke-dasharray="14 14"/>
+          <circle cx="32" cy="48" r="5" fill="url(#gRed)" stroke="#2b1b17" stroke-width="2"/>
+          <circle cx="88" cy="48" r="5" fill="url(#gRed)" stroke="#2b1b17" stroke-width="2"/>
+          <circle cx="35" cy="76" r="5" fill="url(#gGold)" stroke="#2b1b17" stroke-width="2"/>
+          <circle cx="85" cy="76" r="5" fill="url(#gGold)" stroke="#2b1b17" stroke-width="2"/>
+          <circle cx="60" cy="94" r="5" fill="url(#gRed)" stroke="#2b1b17" stroke-width="2"/>
+          <path d="M60,24 C40,6 28,22 46,32 Z" fill="url(#gRed)" stroke="#2b1b17" stroke-width="3"/>
+          <path d="M60,24 C80,6 92,22 74,32 Z" fill="url(#gRed)" stroke="#2b1b17" stroke-width="3"/>
+          <circle cx="60" cy="26" r="7" fill="url(#gGold)" stroke="#2b1b17" stroke-width="2.5"/>
+        </svg>`
+      },
+      {
+        id: 'bell',
+        en: 'Bell',
+        th: 'กระดิ่ง',
+        svg: `<svg viewBox="0 0 120 120" class="w-full h-full">
+          <circle cx="60" cy="94" r="11" fill="#d98218" stroke="#2b1b17" stroke-width="3.5"/>
+          <path d="M60,22 C36,22 30,52 24,78 L16,90 L104,90 L96,78 C90,52 84,22 60,22 Z" fill="url(#gGold)" stroke="#2b1b17" stroke-width="3.5" stroke-linejoin="round"/>
+          <path d="M40,42 C38,56 34,68 30,78" fill="none" stroke="#fff4b8" stroke-width="5" stroke-linecap="round"/>
+          <path d="M60,22 C44,6 32,20 48,30 Z" fill="url(#gRed)" stroke="#2b1b17" stroke-width="3"/>
+          <path d="M60,22 C76,6 88,20 72,30 Z" fill="url(#gRed)" stroke="#2b1b17" stroke-width="3"/>
+          <circle cx="60" cy="24" r="7" fill="url(#gRed)" stroke="#2b1b17" stroke-width="2.5"/>
+        </svg>`
+      },
+      {
+        id: 'star',
+        en: 'Star',
+        th: 'ดาว',
+        svg: `<svg viewBox="0 0 120 120" class="w-full h-full">
+          <polygon points="60,10 74,43 110,46 82,69 91,104 60,85 29,104 38,69 10,46 46,43" fill="url(#gGold)" stroke="#2b1b17" stroke-width="4" stroke-linejoin="round"/>
+          <polygon points="60,22 68,45 92,48 73,63 79,86 60,73 41,86 47,63 28,48 52,45" fill="#fff099" opacity="0.55"/>
+          <circle cx="51" cy="59" r="3.5" fill="#2b1b17"/>
+          <circle cx="69" cy="59" r="3.5" fill="#2b1b17"/>
+          <path d="M54,68 Q60,74 66,68" fill="none" stroke="#2b1b17" stroke-width="3" stroke-linecap="round"/>
+        </svg>`
+      },
+      {
+        id: 'angel',
+        en: 'Angel',
+        th: 'เทวดา',
+        svg: `<svg viewBox="0 0 120 120" class="w-full h-full">
+          <ellipse cx="60" cy="18" rx="16" ry="5" fill="none" stroke="url(#gGold)" stroke-width="5"/>
+          <path d="M52,58 C26,38 10,56 18,76 C26,88 44,78 52,66 Z" fill="#ffffff" stroke="#2b1b17" stroke-width="3.5"/>
+          <path d="M68,58 C94,38 110,56 102,76 C94,88 76,78 68,66 Z" fill="#ffffff" stroke="#2b1b17" stroke-width="3.5"/>
+          <polygon points="60,54 34,104 86,104" fill="url(#gIce)" stroke="#2b1b17" stroke-width="3.5" stroke-linejoin="round"/>
+          <path d="M40,94 Q60,102 80,94" fill="none" stroke="url(#gGold)" stroke-width="4"/>
+          <circle cx="60" cy="40" r="16" fill="url(#gSkin)" stroke="#2b1b17" stroke-width="3.5"/>
+          <path d="M44,36 C46,20 74,20 76,36 C70,30 50,30 44,36 Z" fill="url(#gGold)" stroke="#2b1b17" stroke-width="2.5"/>
+          <circle cx="55" cy="41" r="2.5" fill="#2b1b17"/>
+          <circle cx="65" cy="41" r="2.5" fill="#2b1b17"/>
+          <path d="M56,47 Q60,51 64,47" fill="none" stroke="#2b1b17" stroke-width="2" stroke-linecap="round"/>
+        </svg>`
+      },
+      {
+        id: 'sleigh',
+        en: 'Sleigh',
+        th: 'รถเลื่อนหิมะ',
+        svg: `<svg viewBox="0 0 120 120" class="w-full h-full">
+          <path d="M16,92 L92,92 C104,92 108,82 102,74" fill="none" stroke="url(#gGold)" stroke-width="6" stroke-linecap="round"/>
+          <line x1="36" y1="74" x2="36" y2="92" stroke="#2b1b17" stroke-width="5"/>
+          <line x1="76" y1="74" x2="76" y2="92" stroke="#2b1b17" stroke-width="5"/>
+          <path d="M22,38 C36,38 38,56 54,56 L92,56 C98,56 98,74 88,78 L30,78 C18,78 14,50 22,38 Z" fill="url(#gRed)" stroke="#2b1b17" stroke-width="3.5" stroke-linejoin="round"/>
+          <path d="M24,42 L54,60 L92,60" fill="none" stroke="url(#gGold)" stroke-width="4" stroke-linecap="round"/>
+          <rect x="46" y="34" width="22" height="22" rx="3" fill="url(#gGreen)" stroke="#2b1b17" stroke-width="2.5"/>
+          <rect x="54" y="34" width="6" height="22" fill="url(#gGold)"/>
+          <circle cx="74" cy="46" r="10" fill="#ff9f43" stroke="#2b1b17" stroke-width="2.5"/>
+        </svg>`
+      },
+      {
+        id: 'fireplace',
+        en: 'Fireplace',
+        th: 'เตาผิง',
+        svg: `<svg viewBox="0 0 120 120" class="w-full h-full">
+          <rect x="18" y="30" width="84" height="72" fill="#b84a39" stroke="#2b1b17" stroke-width="3.5"/>
+          <rect x="12" y="20" width="96" height="14" rx="4" fill="url(#gWood)" stroke="#2b1b17" stroke-width="3.5"/>
+          <rect x="12" y="96" width="96" height="10" rx="3" fill="#6b3e23" stroke="#2b1b17" stroke-width="3"/>
+          <path d="M36,96 L36,64 C36,48 84,48 84,64 L84,96 Z" fill="#2b1b17"/>
+          <path d="M60,56 C52,70 44,76 48,88 C52,96 68,96 72,88 C76,76 68,70 60,56 Z" fill="url(#gFlame)"/>
+          <path d="M60,70 C55,78 52,82 55,90 C57,94 63,94 65,90 C68,82 65,78 60,70 Z" fill="#fff599"/>
+          <rect x="44" y="88" width="32" height="7" rx="3" fill="#6b3e23" stroke="#2b1b17" stroke-width="2"/>
+          <line x1="20" y1="54" x2="36" y2="54" stroke="#7d2b1f" stroke-width="2.5"/>
+          <line x1="84" y1="54" x2="100" y2="54" stroke="#7d2b1f" stroke-width="2.5"/>
+          <line x1="20" y1="74" x2="36" y2="74" stroke="#7d2b1f" stroke-width="2.5"/>
+          <line x1="84" y1="74" x2="100" y2="74" stroke="#7d2b1f" stroke-width="2.5"/>
+        </svg>`
+      },
+      {
+        id: 'gingerbread',
+        en: 'Gingerbread Man',
+        th: 'ขนมปังขิงรูปคน',
+        svg: `<svg viewBox="0 0 120 120" class="w-full h-full">
+          <path d="M60,18 C46,18 39,28 39,38 C39,46 45,51 50,53 L26,56 C18,57 18,71 27,71 L46,70 L37,96 C34,105 49,110 53,100 L60,84 L67,100 C71,110 86,105 83,96 L74,70 L93,71 C102,71 102,57 94,56 L70,53 C75,51 81,46 81,38 C81,28 74,18 60,18 Z" fill="url(#gBrown)" stroke="#2b1b17" stroke-width="3.5" stroke-linejoin="round"/>
+          <circle cx="53" cy="35" r="3" fill="#ffffff"/>
+          <circle cx="67" cy="35" r="3" fill="#ffffff"/>
+          <path d="M52,44 Q60,51 68,44" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+          <circle cx="60" cy="64" r="4.5" fill="url(#gRed)" stroke="#2b1b17" stroke-width="1.5"/>
+          <circle cx="60" cy="76" r="4.5" fill="url(#gGreen)" stroke="#2b1b17" stroke-width="1.5"/>
+          <path d="M30,57 L34,69 M86,69 L90,57" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+        </svg>`
+      },
+      {
+        id: 'lights',
+        en: 'Christmas Lights',
+        th: 'ไฟประดับคริสต์มาส',
+        svg: `<svg viewBox="0 0 120 120" class="w-full h-full">
+          <path d="M8,36 Q38,88 64,46 Q90,10 114,54" fill="none" stroke="#2b1b17" stroke-width="5" stroke-linecap="round"/>
+          <g>
+            <rect x="24" y="54" width="10" height="8" rx="2" fill="#2d3436" stroke="#2b1b17" stroke-width="2"/>
+            <ellipse cx="29" cy="74" rx="10" ry="14" fill="url(#gRed)" stroke="#2b1b17" stroke-width="3"/>
+          </g>
+          <g>
+            <rect x="52" y="52" width="10" height="8" rx="2" fill="#2d3436" stroke="#2b1b17" stroke-width="2"/>
+            <ellipse cx="57" cy="72" rx="10" ry="14" fill="url(#gGold)" stroke="#2b1b17" stroke-width="3"/>
+          </g>
+          <g>
+            <rect x="80" y="28" width="10" height="8" rx="2" fill="#2d3436" stroke="#2b1b17" stroke-width="2"/>
+            <ellipse cx="85" cy="48" rx="10" ry="14" fill="url(#gGreen)" stroke="#2b1b17" stroke-width="3"/>
+          </g>
+          <g>
+            <rect x="98" y="48" width="10" height="8" rx="2" fill="#2d3436" stroke="#2b1b17" stroke-width="2"/>
+            <ellipse cx="103" cy="68" rx="10" ry="14" fill="#4cc9f0" stroke="#2b1b17" stroke-width="3"/>
+          </g>
+        </svg>`
+      },
+      {
+        id: 'ornament',
+        en: 'Ornament',
+        th: 'ลูกบอลประดับต้นคริสต์มาส',
+        svg: `<svg viewBox="0 0 120 120" class="w-full h-full">
+          <circle cx="60" cy="18" r="7" fill="none" stroke="url(#gGold)" stroke-width="4"/>
+          <rect x="49" y="24" width="22" height="12" rx="3" fill="url(#gGold)" stroke="#2b1b17" stroke-width="3"/>
+          <circle cx="60" cy="68" r="34" fill="url(#gRed)" stroke="#2b1b17" stroke-width="3.5"/>
+          <path d="M27,64 Q60,82 93,64" fill="none" stroke="url(#gGold)" stroke-width="6"/>
+          <path d="M30,52 L42,60 L54,50 L66,60 L78,50 L90,58" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <ellipse cx="45" cy="48" rx="7" ry="11" transform="rotate(30 45 48)" fill="#ffffff" opacity="0.45"/>
+        </svg>`
+      },
+      {
+        id: 'mistletoe',
+        en: 'Mistletoe',
+        th: 'ช่อมิสเซิลโท',
+        svg: `<svg viewBox="0 0 120 120" class="w-full h-full">
+          <path d="M60,38 C32,20 12,42 24,62 C34,72 52,58 60,46 Z" fill="url(#gGreen)" stroke="#2b1b17" stroke-width="3.5"/>
+          <path d="M60,38 C88,20 108,42 96,62 C86,72 68,58 60,46 Z" fill="url(#gGreen)" stroke="#2b1b17" stroke-width="3.5"/>
+          <path d="M60,42 C38,68 42,98 60,104 C78,98 82,68 60,42 Z" fill="url(#gPine)" stroke="#2b1b17" stroke-width="3.5"/>
+          <path d="M60,38 C46,16 32,26 48,38 Z" fill="url(#gRed)" stroke="#2b1b17" stroke-width="2.5"/>
+          <path d="M60,38 C74,16 88,26 72,38 Z" fill="url(#gRed)" stroke="#2b1b17" stroke-width="2.5"/>
+          <circle cx="52" cy="52" r="8" fill="#ffffff" stroke="#2b1b17" stroke-width="3"/>
+          <circle cx="68" cy="52" r="8" fill="#ffffff" stroke="#2b1b17" stroke-width="3"/>
+          <circle cx="60" cy="64" r="8" fill="#ffffff" stroke="#2b1b17" stroke-width="3"/>
+        </svg>`
+      },
+      {
+        id: 'candle',
+        en: 'Candle',
+        th: 'เทียน',
+        svg: `<svg viewBox="0 0 120 120" class="w-full h-full">
+          <ellipse cx="60" cy="96" rx="34" ry="10" fill="url(#gGold)" stroke="#2b1b17" stroke-width="3.5"/>
+          <rect x="44" y="42" width="32" height="52" rx="4" fill="url(#gRed)" stroke="#2b1b17" stroke-width="3.5"/>
+          <path d="M44,46 C44,58 52,58 54,48 C56,64 64,64 66,48 C68,56 76,56 76,46 Z" fill="#fff8eb" stroke="#2b1b17" stroke-width="2.5"/>
+          <line x1="60" y1="34" x2="60" y2="43" stroke="#2b1b17" stroke-width="3"/>
+          <path d="M60,12 C50,24 48,34 60,36 C72,34 70,24 60,12 Z" fill="url(#gFlame)" stroke="#2b1b17" stroke-width="2.5"/>
+          <path d="M60,20 C56,26 55,31 60,33 C65,31 64,26 60,20 Z" fill="#fff8a6"/>
+        </svg>`
+      },
+      {
+        id: 'elf',
+        en: 'Elf',
+        th: 'เอลฟ์',
+        svg: `<svg viewBox="0 0 120 120" class="w-full h-full">
+          <polygon points="18,54 34,48 34,64" fill="url(#gSkin)" stroke="#2b1b17" stroke-width="3" stroke-linejoin="round"/>
+          <polygon points="102,54 86,48 86,64" fill="url(#gSkin)" stroke="#2b1b17" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M34,82 L86,82 L92,106 L28,106 Z" fill="url(#gGreen)" stroke="#2b1b17" stroke-width="3.5"/>
+          <path d="M36,80 L48,94 L60,82 L72,94 L84,80 Z" fill="url(#gRed)" stroke="#2b1b17" stroke-width="2.5"/>
+          <circle cx="60" cy="60" r="24" fill="url(#gSkin)" stroke="#2b1b17" stroke-width="3.5"/>
+          <path d="M32,48 C34,20 74,10 92,28 C82,28 76,36 86,48 Z" fill="url(#gGreen)" stroke="#2b1b17" stroke-width="3.5"/>
+          <circle cx="94" cy="28" r="6" fill="url(#gGold)" stroke="#2b1b17" stroke-width="2.5"/>
+          <rect x="30" y="42" width="60" height="10" rx="5" fill="url(#gRed)" stroke="#2b1b17" stroke-width="3"/>
+          <circle cx="51" cy="60" r="3.5" fill="#2b1b17"/>
+          <circle cx="69" cy="60" r="3.5" fill="#2b1b17"/>
+          <circle cx="44" cy="67" r="4" fill="#ff9999" opacity="0.75"/>
+          <circle cx="76" cy="67" r="4" fill="#ff9999" opacity="0.75"/>
+          <path d="M53,68 Q60,76 67,68" fill="none" stroke="#2b1b17" stroke-width="3" stroke-linecap="round"/>
+        </svg>`
+      }
+    ];
+
+    // Helper to get SVG by id
+    function getSvgById(id) {
+      const found = VOCAB_DATA.find(v => v.id === id);
+      return found ? found.svg : '';
+    }
+
+    // Populate hero preview on start screen
+    document.getElementById('hero-tree').innerHTML = getSvgById('tree');
+    document.getElementById('hero-santa').innerHTML = getSvgById('santa');
+    document.getElementById('hero-snowman').innerHTML = getSvgById('snowman');
+
+    /* ===================== AUDIO & SPEECH ===================== */
+    let soundEnabled = true;
+    let audioCtx = null;
+
+    function ensureAudio() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function playChime() {
+      if (!soundEnabled) return;
+      ensureAudio();
+      if (!audioCtx) return;
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((freq, i) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime + i * 0.08);
+        gain.gain.setValueAtTime(0.001, audioCtx.currentTime + i * 0.08);
+        gain.gain.exponentialRampToValueAtTime(0.22, audioCtx.currentTime + i * 0.08 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + i * 0.08 + 0.35);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(audioCtx.currentTime + i * 0.08);
+        osc.stop(audioCtx.currentTime + i * 0.08 + 0.38);
+      });
+    }
+
+    function playWrong() {
+      if (!soundEnabled) return;
+      ensureAudio();
+      if (!audioCtx) return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(220, audioCtx.currentTime);
+      osc.frequency.linearRampToValueAtTime(175, audioCtx.currentTime + 0.2);
+      gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.25);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.26);
+    }
+
+    function speakText(text) {
+      if (!soundEnabled || !('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'en-US';
+      u.rate = 0.92;
+      u.pitch = 1.08;
+      window.speechSynthesis.speak(u);
+    }
+
+    /* ===================== SNOWFALL & SPARKLE FX CANVAS ===================== */
+    const snowCanvas = document.getElementById('snow-canvas');
+    const snowCtx = snowCanvas.getContext('2d');
+    const fxCanvas = document.getElementById('fx-canvas');
+    const fxCtx = fxCanvas.getContext('2d');
+    let snowflakes = [];
+    let particles = [];
+
+    function resizeCanvases() {
+      snowCanvas.width = fxCanvas.width = window.innerWidth;
+      snowCanvas.height = fxCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvases);
+    resizeCanvases();
+
+    for (let i = 0; i < 65; i++) {
+      snowflakes.push({
+        x: Math.random() * window.innerWidth,
+        y: Math.random() * window.innerHeight,
+        r: Math.random() * 4 + 1.5,
+        vy: Math.random() * 1.1 + 0.4,
+        vx: (Math.random() - 0.5) * 0.6,
+        alpha: Math.random() * 0.55 + 0.35
+      });
+    }
+
+    function spawnSparkles(x, y) {
+      const colors = ['#ffe066', '#ffffff', '#ff6257', '#4cc9f0', '#43b568'];
+      for (let i = 0; i < 24; i++) {
+        const angle = (Math.PI * 2 * i) / 24 + (Math.random() - 0.5) * 0.2;
+        const speed = Math.random() * 5 + 2.5;
+        particles.push({
+          x, y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life: 1,
+          size: Math.random() * 7 + 4,
+          color: colors[i % colors.length]
+        });
+      }
+    }
+
+    function renderAmbient() {
+      snowCtx.clearRect(0, 0, snowCanvas.width, snowCanvas.height);
+      for (const s of snowflakes) {
+        s.y += s.vy;
+        s.x += s.vx + Math.sin(s.y * 0.015) * 0.35;
+        if (s.y > snowCanvas.height + 10) { s.y = -10; s.x = Math.random() * snowCanvas.width; }
+        if (s.x > snowCanvas.width + 10) s.x = -10;
+        if (s.x < -10) s.x = snowCanvas.width + 10;
+        snowCtx.beginPath();
+        snowCtx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        snowCtx.fillStyle = `rgba(255,255,255,${s.alpha})`;
+        snowCtx.fill();
+      }
+
+      fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.12;
+        p.life -= 0.025;
+        if (p.life <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+        fxCtx.save();
+        fxCtx.globalAlpha = p.life;
+        fxCtx.fillStyle = p.color;
+        fxCtx.beginPath();
+        fxCtx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+        fxCtx.fill();
+        fxCtx.restore();
+      }
+      requestAnimationFrame(renderAmbient);
+    }
+
+    /* ===================== GAME STATE & MECHANICS ===================== */
+    let questionQueue = [];
+    let currentIndex = 0;
+    let currentTarget = null;
+    let score = 0;
+    let streak = 0;
+    let isLocked = false;
+    let gameActive = false;
+    let fallingItems = []; // { el, data, x, y, speed, swayPhase, swayAmp, size }
+    let lastFrameTime = 0;
+    let timeLeft = 60; // 1 minute countdown
+    let timerInterval = null;
+
+    const screenStart = document.getElementById('screen-start');
+    const screenGame = document.getElementById('screen-game');
+    const screenSummary = document.getElementById('screen-summary');
+    const playfield = document.getElementById('playfield');
+    const hudScore = document.getElementById('hud-score');
+    const hudTimer = document.getElementById('hud-timer');
+    const hudProgress = document.getElementById('hud-progress');
+    const hudStreak = document.getElementById('hud-streak');
+    const streakBadge = document.getElementById('streak-badge');
+    const questionText = document.getElementById('question-text');
+    const feedbackLayer = document.getElementById('feedback-layer');
+    const arStatus = document.getElementById('ar-status');
+
+    function formatTime(sec) {
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function stopTimer() {
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
+    }
+
+    function startTimer() {
+      stopTimer();
+      timeLeft = 60;
+      hudTimer.textContent = formatTime(timeLeft);
+      hudTimer.classList.remove('text-[#e03c31]');
+      hudTimer.classList.add('text-[#1d4d6e]');
+      timerInterval = setInterval(() => {
+        if (!gameActive) {
+          stopTimer();
+          return;
+        }
+        timeLeft--;
+        hudTimer.textContent = formatTime(Math.max(0, timeLeft));
+        if (timeLeft <= 10) {
+          hudTimer.classList.remove('text-[#1d4d6e]');
+          hudTimer.classList.add('text-[#e03c31]');
+        }
+        if (timeLeft <= 0) {
+          stopTimer();
+          showFeedback("Time's Up!", false);
+          setTimeout(() => finishGame(), 900);
+        }
+      }, 1000);
+    }
+
+    function shuffle(arr) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function showFeedback(text, isGood) {
+      const el = document.createElement('div');
+      el.className = 'feedback-banner fixed left-1/2 top-1/2 px-8 py-4 rounded-3xl border-4 border-[#2b1b17] font-en text-3xl sm:text-5xl font-bold shadow-[0_8px_0_#2b1b17]';
+      el.style.background = isGood ? '#ffe066' : '#ff6257';
+      el.style.color = isGood ? '#1e6b37' : '#ffffff';
+      el.textContent = text;
+      feedbackLayer.appendChild(el);
+      setTimeout(() => el.remove(), 1100);
+    }
+
+    function updateHud() {
+      hudScore.textContent = score;
+      hudProgress.textContent = `${currentIndex}/${VOCAB_DATA.length}`;
+      if (streak >= 2) {
+        streakBadge.classList.remove('hidden');
+        hudStreak.textContent = streak;
+      } else {
+        streakBadge.classList.add('hidden');
+      }
+    }
+
+    function startGame() {
+      questionQueue = shuffle(VOCAB_DATA);
+      currentIndex = 0;
+      score = 0;
+      streak = 0;
+      gameActive = true;
+      isLocked = false;
+      updateHud();
+
+      screenStart.classList.add('hidden');
+      screenSummary.classList.add('hidden');
+      screenSummary.classList.remove('flex');
+      screenGame.classList.remove('hidden');
+
+      startTimer();
+      nextQuestion();
+      lastFrameTime = performance.now();
+      requestAnimationFrame(gameLoop);
+    }
+
+    function nextQuestion() {
+      playfield.innerHTML = '';
+      fallingItems = [];
+
+      if (currentIndex >= questionQueue.length) {
+        finishGame();
+        return;
+      }
+
+      currentTarget = questionQueue[currentIndex];
+      questionText.textContent = `Find the ${currentTarget.en}!`;
+      speakText(`Find the ${currentTarget.en}!`);
+      isLocked = false;
+
+      // Pick 3 distractors so there are 4 large non-overlapping choices
+      const distractors = shuffle(VOCAB_DATA.filter(v => v.id !== currentTarget.id)).slice(0, 3);
+      const choices = shuffle([currentTarget, ...distractors]);
+
+      const vw = window.innerWidth;
+      const itemSize = Math.max(96, Math.min(140, Math.floor(vw / 4.2)));
+      const usableW = Math.max(320, vw - 40);
+      const laneW = usableW / choices.length;
+
+      choices.forEach((item, idx) => {
+        const el = document.createElement('div');
+        el.className = 'falling-item flex flex-col items-center justify-center rounded-3xl bg-[#fff8eb]/80 border-4 border-[#2b1b17] p-2';
+        el.style.width = `${itemSize}px`;
+        el.style.height = `${itemSize}px`;
+        el.innerHTML = item.svg;
+
+        // Direct click/touch support
+        el.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          handleSelection(itemObj);
+        });
+
+        const baseX = 20 + laneW * idx + (laneW - itemSize) / 2;
+        const startY = -itemSize - Math.random() * 160 - idx * 45;
+
+        const itemObj = {
+          el,
+          data: item,
+          baseX,
+          x: baseX,
+          y: startY,
+          size: itemSize,
+          speed: 42 + Math.random() * 26, // comfortable child-friendly speed (px/sec)
+          swayPhase: Math.random() * Math.PI * 2,
+          swayAmp: 12 + Math.random() * 12,
+          wrongCooldown: 0
+        };
+
+        el.style.transform = `translate(${itemObj.x}px, ${itemObj.y}px)`;
+        playfield.appendChild(el);
+        fallingItems.push(itemObj);
+      });
+    }
+
+    function handleSelection(itemObj) {
+      if (!gameActive || isLocked) return;
+
+      const rect = itemObj.el.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+
+      if (itemObj.data.id === currentTarget.id) {
+        isLocked = true;
+        streak++;
+        const bonus = streak >= 2 ? 5 : 0;
+        score += 10 + bonus;
+        currentIndex++;
+        updateHud();
+
+        itemObj.el.classList.add('hit-correct');
+        spawnSparkles(cx, cy);
+        playChime();
+        showFeedback(bonus > 0 ? `Excellent! +${10 + bonus}` : 'Excellent!', true);
+
+        setTimeout(() => {
+          nextQuestion();
+        }, 1050);
+      } else {
+        if (itemObj.wrongCooldown > performance.now()) return;
+        itemObj.wrongCooldown = performance.now() + 700;
+        streak = 0;
+        updateHud();
+        itemObj.el.classList.remove('hit-wrong');
+        void itemObj.el.offsetWidth;
+        itemObj.el.classList.add('hit-wrong');
+        playWrong();
+        showFeedback('Try Again!', false);
+      }
+    }
+
+    function gameLoop(now) {
+      if (!gameActive) return;
+      const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+      lastFrameTime = now;
+
+      if (!isLocked) {
+        const vh = window.innerHeight;
+        for (const item of fallingItems) {
+          item.y += item.speed * dt;
+          item.swayPhase += dt * 1.8;
+          item.x = item.baseX + Math.sin(item.swayPhase) * item.swayAmp;
+
+          // Loop gently back to top if it falls past the screen
+          if (item.y > vh + 40) {
+            item.y = -item.size - 40;
+          }
+          item.el.style.transform = `translate(${item.x}px, ${item.y}px)`;
+        }
+      }
+      requestAnimationFrame(gameLoop);
+    }
+
+    function finishGame() {
+      gameActive = false;
+      stopTimer();
+      playfield.innerHTML = '';
+      playChime();
+
+      document.getElementById('sum-score').textContent = score;
+      document.getElementById('sum-correct').textContent = `${currentIndex}/${VOCAB_DATA.length}`;
+
+      const grid = document.getElementById('vocab-review-grid');
+      grid.innerHTML = '';
+      VOCAB_DATA.forEach(v => {
+        const card = document.createElement('button');
+        card.className = 'bg-white rounded-2xl border-3 border-[#2b1b17] p-2.5 flex flex-col items-center text-center shadow-[0_3px_0_#2b1b17] hover:bg-[#fff3cd] transition';
+        card.innerHTML = `
+          <div class="w-16 h-16 mb-1">${v.svg}</div>
+          <div class="font-en font-bold text-sm text-[#c92a22] leading-tight">${v.en}</div>
+          <div class="text-xs text-[#3b251c] mt-0.5">${v.th}</div>
+        `;
+        card.addEventListener('click', () => speakText(v.en));
+        grid.appendChild(card);
+      });
+
+      screenGame.classList.add('hidden');
+      screenSummary.classList.remove('hidden');
+      screenSummary.classList.add('flex');
+    }
+
+    /* ===================== AR WEBCAM & MEDIAPIPE HANDS ===================== */
+    const videoEl = document.getElementById('webcam-video');
+    const handCursor = document.getElementById('hand-cursor');
+    const dwellRing = document.getElementById('dwell-ring');
+    const btnToggleCam = document.getElementById('btn-toggle-cam');
+
+    let camStream = null;
+    let camActive = false;
+    let handsDetector = null;
+    let handProcessing = false;
+    let hoveredItem = null;
+    let hoverStartTime = 0;
+    const DWELL_MS = 450; // slightly faster dwell for crisp hand-touch feel
+
+    async function startCameraAndHands() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        arStatus.textContent = 'เบราว์เซอร์ไม่รองรับกล้อง (ต้องเปิดผ่าน HTTPS หรือ localhost)';
+        return false;
+      }
+
+      try {
+        arStatus.textContent = 'กำลังขออนุญาตเปิดกล้อง...';
+        try {
+          camStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+            audio: false
+          });
+        } catch (firstErr) {
+          // Fallback for desktop webcams that reject facingMode constraints
+          camStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        }
+
+        videoEl.srcObject = camStream;
+        videoEl.setAttribute('playsinline', '');
+        videoEl.muted = true;
+        videoEl.classList.remove('hidden');
+        document.getElementById('fallback-bg').classList.add('hidden');
+
+        // Ensure video metadata is loaded and playback starts
+        await new Promise((resolve) => {
+          if (videoEl.readyState >= 1) return resolve();
+          videoEl.onloadedmetadata = () => resolve();
+        });
+        await videoEl.play();
+
+        camActive = true;
+        btnToggleCam.textContent = 'กล้อง: เปิด';
+
+        // Initialize MediaPipe Hands if loaded
+        if (typeof Hands !== 'undefined' && !handsDetector) {
+          arStatus.textContent = 'กำลังโหลดระบบตรวจจับมือ (MediaPipe Hands)...';
+          handsDetector = new Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+          });
+          handsDetector.setOptions({
+            maxNumHands: 1,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.5,
+            minTrackingConfidence: 0.5
+          });
+          handsDetector.onResults(onHandResults);
+        }
+
+        if (handsDetector) {
+          arStatus.textContent = 'เปิดกล้องและระบบจับมือแล้ว! ยื่นนิ้วชี้แตะภาพได้เลย';
+          detectHandsLoop();
+        } else {
+          arStatus.textContent = 'เปิดกล้องแล้ว (โหลด Hand Tracking ไม่สำเร็จ — ใช้การแตะหน้าจอแทนได้)';
+        }
+        return true;
+      } catch (err) {
+        console.warn('Camera error:', err);
+        const msg = err && err.name === 'NotAllowedError'
+          ? 'ถูกปฏิเสธสิทธิ์กล้อง — กรุณากดอนุญาต (Allow) ที่แถบ URL ด้านบน'
+          : 'ไม่สามารถเปิดกล้องได้ — ตรวจสอบว่าเปิดผ่าน HTTPS/localhost และไม่มีแอปอื่นใช้กล้องอยู่';
+        arStatus.textContent = msg;
+        stopCamera();
+        return false;
+      }
+    }
+
+    function stopCamera() {
+      camActive = false;
+      if (camStream) {
+        camStream.getTracks().forEach(t => t.stop());
+        camStream = null;
+      }
+      videoEl.classList.add('hidden');
+      document.getElementById('fallback-bg').classList.remove('hidden');
+      handCursor.style.display = 'none';
+      btnToggleCam.textContent = 'กล้อง: ปิด';
+      if (!gameActive) return;
+      arStatus.textContent = 'โหมดเมาส์ / สัมผัส พร้อมเล่น';
+    }
+
+    async function detectHandsLoop() {
+      if (!camActive || !handsDetector) return;
+      if (videoEl.readyState >= 2 && !handProcessing) {
+        handProcessing = true;
+        try {
+          await handsDetector.send({ image: videoEl });
+        } catch (e) {
+          // ignore transient frame errors
+        }
+        handProcessing = false;
+      }
+      requestAnimationFrame(detectHandsLoop);
+    }
+
+    function onHandResults(results) {
+      if (!camActive || !results.multiHandLandmarks || results.multiHandLandmarks.length === 0) {
+        handCursor.style.display = 'none';
+        hoveredItem = null;
+        dwellRing.style.strokeDashoffset = '188.5';
+        return;
+      }
+
+      const lm = results.multiHandLandmarks[0];
+      const indexTip = lm[8];
+      const thumbTip = lm[4];
+
+      // Mirror X coordinate to match mirrored webcam preview
+      const x = (1 - indexTip.x) * window.innerWidth;
+      const y = indexTip.y * window.innerHeight;
+
+      handCursor.style.display = 'block';
+      handCursor.style.left = `${x}px`;
+      handCursor.style.top = `${y}px`;
+
+      // Pinch distance for instant confirm
+      const dxPinch = indexTip.x - thumbTip.x;
+      const dyPinch = indexTip.y - thumbTip.y;
+      const isPinching = Math.hypot(dxPinch, dyPinch) < 0.055;
+
+      // Hit-test against falling items
+      let hit = null;
+      for (const item of fallingItems) {
+        const rect = item.el.getBoundingClientRect();
+        if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+          hit = item;
+          break;
+        }
+      }
+
+      if (hit && !isLocked) {
+        if (hoveredItem !== hit) {
+          hoveredItem = hit;
+          hoverStartTime = performance.now();
+        }
+        const elapsed = performance.now() - hoverStartTime;
+        const progress = Math.min(1, elapsed / DWELL_MS);
+        dwellRing.style.strokeDashoffset = String(188.5 * (1 - progress));
+
+        if (progress >= 1 || isPinching) {
+          hoveredItem = null;
+          dwellRing.style.strokeDashoffset = '188.5';
+          handleSelection(hit);
+        }
+      } else {
+        hoveredItem = null;
+        dwellRing.style.strokeDashoffset = '188.5';
+      }
+    }
+
+    /* ===================== UI EVENT LISTENERS ===================== */
+    document.getElementById('btn-start-ar').addEventListener('click', async () => {
+      ensureAudio();
+      await startCameraAndHands();
+      startGame();
+    });
+
+    document.getElementById('btn-start-mouse').addEventListener('click', () => {
+      ensureAudio();
+      stopCamera();
+      startGame();
+    });
+
+    document.getElementById('btn-play-again').addEventListener('click', () => {
+      ensureAudio();
+      startGame();
+    });
+
+    document.getElementById('btn-speak').addEventListener('click', () => {
+      if (currentTarget) speakText(`Find the ${currentTarget.en}!`);
+    });
+
+    document.getElementById('btn-toggle-sound').addEventListener('click', (e) => {
+      soundEnabled = !soundEnabled;
+      e.target.textContent = soundEnabled ? 'เสียง: เปิด' : 'เสียง: ปิด';
+    });
+
+    btnToggleCam.addEventListener('click', async () => {
+      if (camActive) stopCamera();
+      else await startCameraAndHands();
+    });
+
+    document.getElementById('btn-exit').addEventListener('click', () => {
+      gameActive = false;
+      stopTimer();
+      stopCamera();
+      playfield.innerHTML = '';
+      screenGame.classList.add('hidden');
+      screenStart.classList.remove('hidden');
+    });
+
+    const modalHowto = document.getElementById('modal-howto');
+    document.getElementById('btn-howto').addEventListener('click', () => {
+      modalHowto.classList.remove('hidden');
+      modalHowto.classList.add('flex');
+    });
+    document.getElementById('btn-close-howto').addEventListener('click', () => {
+      modalHowto.classList.add('hidden');
+      modalHowto.classList.remove('flex');
+    });
+
+    // Start ambient snowfall immediately
+    window.onload = function () {
+      renderAmbient();
+    };
+  </script>
+</body>
+</html>
